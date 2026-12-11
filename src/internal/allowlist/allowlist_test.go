@@ -124,7 +124,26 @@ func TestAPIClassification(t *testing.T) {
 
 	cl = c.Classify([]string{"api", "--hostname", "example.com", "graphql", "-f", "query=q"})
 	if cl.Type != Mutation {
-		t.Errorf("graphql: type=%d, want Mutation", cl.Type)
+		t.Errorf("graphql ambiguous query: type=%d, want Mutation", cl.Type)
+	}
+
+	// Read-only GraphQL queries must not invalidate cached REST/CLI entries.
+	cl = c.Classify([]string{"api", "graphql", "-f", "query=query($owner: String!) { repository(owner: $owner, name: \"x\") { id } }"})
+	if cl.Type != Passthrough || cl.CmdKey != "api_graphql_query" {
+		t.Errorf("graphql read query: type=%d key=%s, want Passthrough api_graphql_query", cl.Type, cl.CmdKey)
+	}
+	cl = c.Classify([]string{"api", "graphql", "-f", "query={ viewer { login } }"})
+	if cl.Type != Passthrough || cl.CmdKey != "api_graphql_query" {
+		t.Errorf("graphql shorthand query: type=%d key=%s, want Passthrough api_graphql_query", cl.Type, cl.CmdKey)
+	}
+	// GraphQL mutations still fail closed as Mutation and invalidate cache.
+	cl = c.Classify([]string{"api", "graphql", "-f", "query=mutation { addComment(input: {}) { clientMutationId } }"})
+	if cl.Type != Mutation {
+		t.Errorf("graphql mutation: type=%d, want Mutation", cl.Type)
+	}
+	cl = c.Classify([]string{"api", "graphql", "-F", "query=@query.graphql"})
+	if cl.Type != Mutation {
+		t.Errorf("graphql file-backed query: type=%d, want Mutation", cl.Type)
 	}
 
 	// Explicit GET keeps field values as a query string. Those values are in the key.
