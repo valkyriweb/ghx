@@ -228,6 +228,10 @@ func (c *Classifier) classifyAPI(args []string) Classification {
 	}
 	// A magic -F value that starts with @ is file contents, not part of the
 	// cache key. -f is a literal string and does not read a file.
+	if apiEndpoint(args) == "graphql" && !apiHasInput(args) && !apiHasFileField(args) &&
+		strings.ToUpper(method) == "POST" && isReadOnlyGraphQL(args) {
+		return Classification{Type: Passthrough, Resource: ResourceAPI, CmdKey: "api_graphql_query"}
+	}
 	if strings.ToUpper(method) != "GET" || apiHasInput(args) || apiHasFileField(args) {
 		return Classification{Type: Mutation, Resource: ResourceAPI, CmdKey: "api_mutation"}
 	}
@@ -338,6 +342,114 @@ func apiHasInput(args []string) bool {
 		}
 	}
 	return false
+}
+
+// isReadOnlyGraphQL reports whether a `gh api graphql` call carries an explicit,
+// literal read-only GraphQL query document (starts with `query` or `{` after
+// stripping whitespace/comments and contains no `mutation` keyword). Anything
+// ambiguous fails closed (returns false -> treated as Mutation).
+func isReadOnlyGraphQL(args []string) bool {
+	query, ok := apiStringField(args, "query")
+	if !ok {
+		return false
+	}
+	doc := stripGraphQLCommentsAndSpace(query)
+	if doc == "" {
+		return false
+	}
+	if !strings.HasPrefix(doc, "{") && !hasLeadingKeyword(doc, "query") {
+		return false
+	}
+	if containsWord(doc, "mutation") {
+		return false
+	}
+	return true
+}
+
+func apiStringField(args []string, key string) (string, bool) {
+	prefix := key + "="
+	found := ""
+	ok := false
+	for i := 1; i < len(args); i++ {
+		arg := args[i]
+		if arg == "--" {
+			break
+		}
+		var spec string
+		switch {
+		case arg == "-f" || arg == "-F" || arg == "--raw-field" || arg == "--field":
+			if i+1 < len(args) {
+				i++
+				spec = args[i]
+			}
+		case strings.HasPrefix(arg, "--raw-field="):
+			spec = strings.TrimPrefix(arg, "--raw-field=")
+		case strings.HasPrefix(arg, "--field="):
+			spec = strings.TrimPrefix(arg, "--field=")
+		case strings.HasPrefix(arg, "-f") && len(arg) > 2:
+			spec = arg[2:]
+		case strings.HasPrefix(arg, "-F") && len(arg) > 2:
+			spec = arg[2:]
+		}
+		if strings.HasPrefix(spec, prefix) {
+			val := strings.TrimPrefix(spec, prefix)
+			if strings.HasPrefix(val, "@") {
+				return "", false
+			}
+			found = val
+			ok = true
+		}
+	}
+	return found, ok
+}
+
+func stripGraphQLCommentsAndSpace(s string) string {
+	for {
+		s = strings.TrimLeft(s, " \t\r\n,")
+		if strings.HasPrefix(s, "#") {
+			if nl := strings.IndexByte(s, '\n'); nl >= 0 {
+				s = s[nl+1:]
+				continue
+			}
+			return ""
+		}
+		return s
+	}
+}
+
+func hasLeadingKeyword(s, kw string) bool {
+	if len(s) < len(kw) || !strings.EqualFold(s[:len(kw)], kw) {
+		return false
+	}
+	if len(s) == len(kw) {
+		return true
+	}
+	next := s[len(kw)]
+	return !isIdentChar(next)
+}
+
+func containsWord(s, word string) bool {
+	lower := strings.ToLower(s)
+	target := strings.ToLower(word)
+	off := 0
+	for {
+		idx := strings.Index(lower[off:], target)
+		if idx < 0 {
+			return false
+		}
+		start := off + idx
+		end := start + len(target)
+		prevOK := start == 0 || !isIdentChar(lower[start-1])
+		nextOK := end == len(lower) || !isIdentChar(lower[end])
+		if prevOK && nextOK {
+			return true
+		}
+		off = start + 1
+	}
+}
+
+func isIdentChar(b byte) bool {
+	return (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || (b >= '0' && b <= '9') || b == '_'
 }
 
 func apiEndpoint(args []string) string {
