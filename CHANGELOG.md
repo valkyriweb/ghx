@@ -5,6 +5,11 @@ Fork of `brunoborges/ghx`. See `UPSTREAM.md` for provenance.
 ## Unreleased
 
 ### Fixed
+- Recognize ghx's own binaries when looking for the real `gh`. `ghxd` skipped only
+  links to itself, so with `gh` linked to `ghx` and no `gh_path` set it ran `ghx`
+  as the real `gh`: writes started new processes up to the process limit and
+  reads hung. A `gh_path` that leads to ghx is now an error, and the agent
+  plugin's `gh` wrapper carries the shim marker.
 - Run commands directly when stdin is not a character device, or when an explicit
   stdin flag indicates an input read. This preserves input for `gh gist create`
   and unknown commands, then clears that repository's cached results. Cacheable

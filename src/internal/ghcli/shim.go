@@ -2,6 +2,7 @@ package ghcli
 
 import (
 	"bytes"
+	"debug/buildinfo"
 	"os"
 	"path/filepath"
 	"strings"
@@ -9,6 +10,9 @@ import (
 
 // ShimMarker is the comment marker embedded in gh shim scripts for detection.
 const ShimMarker = "# ghx-shim"
+
+// modulePath is the Go module recorded in the build info of ghx and ghxd.
+const modulePath = "github.com/brunoborges/ghx"
 
 // ShimContent returns the content for the gh shim shell script.
 func ShimContent() string {
@@ -20,8 +24,9 @@ exec ghx "$@"
 
 // IsShim checks if the given ghPath is a ghx shim rather than the real GitHub CLI.
 // It uses multiple detection strategies:
-//  1. Resolved path / inode comparison (catches symlinks and hardlinks to ghx)
-//  2. File header marker check (catches shell script shims)
+//  1. Resolved path / inode comparison (catches symlinks and hardlinks to ghxPath)
+//  2. Go build info check (catches any other ghx or ghxd binary)
+//  3. File header marker check (catches shell script shims)
 func IsShim(ghPath string, ghxPath string) bool {
 	if ghxPath != "" {
 		// Check by resolved path (catches symlinks)
@@ -57,9 +62,13 @@ func IsShim(ghPath string, ghxPath string) bool {
 	}
 	header = header[:n]
 
-	// Compiled binaries (the real gh) won't contain our text marker
+	// Compiled binaries don't contain our text marker, but ghx and ghxd name this
+	// module in their build info. ghxPath is only the running binary, so this is
+	// what stops ghxd from taking a gh link to ghx for the real gh: ghx would hand
+	// every command back to ghxd, without end.
 	if !isTextHeader(header) {
-		return false
+		info, err := buildinfo.Read(f)
+		return err == nil && info.Main.Path == modulePath
 	}
 
 	return strings.Contains(string(header), ShimMarker)
