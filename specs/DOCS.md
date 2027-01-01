@@ -136,7 +136,7 @@ You don't need to install the GitHub CLI (`gh`) separately. When `ghx` needs the
 
 When `ghx` or `ghxd` needs to execute a `gh` command, it resolves the real binary using this order:
 
-1. **User override** — if `gh_path` is set in `~/.ghx/config.yaml` or via `GHX_GH_PATH` env var, use that path directly
+1. **User override** — if `gh_path` is set in `~/.ghx/config.yaml` or via `GHX_GH_PATH` env var, use that path directly (an error if it leads to ghx itself)
 2. **PATH scan** — search `PATH` for a real `gh` binary (skipping ghx shims)
 3. **Managed location** — check `~/.ghx/bin/gh` (previously auto-downloaded)
 4. **Auto-download** — download the latest GitHub CLI from [cli/cli releases](https://github.com/cli/cli/releases) to `~/.ghx/bin/gh`

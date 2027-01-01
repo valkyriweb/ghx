@@ -32,6 +32,15 @@ func TestResolveGHPath_UserOverride_NotFound(t *testing.T) {
 	}
 }
 
+func TestResolveGHPath_UserOverride_IsGHX(t *testing.T) {
+	ghxBin := filepath.Join(t.TempDir(), ghBinaryName())
+	writeGHXBinary(t, ghxBin)
+
+	if got, err := ResolveGHPath(ghxBin); err == nil {
+		t.Errorf("got %q, want an error for a gh_path that is ghx itself", got)
+	}
+}
+
 func TestFindRealGHInPath_SkipsShim(t *testing.T) {
 	dir := t.TempDir()
 
@@ -93,6 +102,32 @@ func TestFindRealGHInPath_PrefersRealOverShim(t *testing.T) {
 
 	got := FindRealGHInPath()
 	if got != realPath {
+		t.Errorf("got %q, want %q", got, realPath)
+	}
+}
+
+// ghx and ghxd are separate binaries, and gh is often a link to ghx. ghxd must
+// not take that link for the real gh just because it isn't a link to ghxd.
+func TestFindRealGHInPath_SkipsLinkToOtherGHXBinary(t *testing.T) {
+	shimDir := t.TempDir()
+	realDir := t.TempDir()
+
+	// Link to ghx in first PATH entry
+	ghxBin := filepath.Join(t.TempDir(), "ghx")
+	writeGHXBinary(t, ghxBin)
+	if err := os.Symlink(ghxBin, filepath.Join(shimDir, ghBinaryName())); err != nil {
+		t.Fatal(err)
+	}
+
+	// Real binary in second PATH entry
+	realPath := filepath.Join(realDir, ghBinaryName())
+	if err := os.WriteFile(realPath, []byte{0x7f, 'E', 'L', 'F', 0, 0, 0, 0}, 0755); err != nil {
+		t.Fatal(err)
+	}
+
+	t.Setenv("PATH", shimDir+string(os.PathListSeparator)+realDir)
+
+	if got := FindRealGHInPath(); got != realPath {
 		t.Errorf("got %q, want %q", got, realPath)
 	}
 }

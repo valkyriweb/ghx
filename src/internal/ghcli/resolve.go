@@ -26,15 +26,19 @@ func ghBinaryName() string {
 // ResolveGHPath finds the real GitHub CLI (gh) binary.
 //
 // Resolution order:
-//  1. User override — if cfgGHPath is not the default "gh", use it directly
+//  1. User override — if cfgGHPath is not the default "gh", use it (an error if it is ghx)
 //  2. PATH scan — search for a real gh in PATH, skipping ghx shims
 //  3. Managed location — ~/.ghx/bin/gh (previously downloaded)
 //  4. Auto-download — download from cli/cli releases to managed location
 func ResolveGHPath(cfgGHPath string) (string, error) {
 	// User explicitly configured a specific path
 	if cfgGHPath != "" && cfgGHPath != "gh" {
-		if _, err := exec.LookPath(cfgGHPath); err != nil {
+		path, err := exec.LookPath(cfgGHPath)
+		if err != nil {
 			return "", fmt.Errorf("configured gh_path %q not found: %w", cfgGHPath, err)
+		}
+		if IsShim(path, selfPath()) {
+			return "", fmt.Errorf("configured gh_path %q is ghx itself\nSet gh_path to the real GitHub CLI, or remove it to let ghx find one", cfgGHPath)
 		}
 		return cfgGHPath, nil
 	}

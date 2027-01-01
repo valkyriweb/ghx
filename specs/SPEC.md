@@ -372,10 +372,11 @@ exec ghx "$@"
 | **Homebrew formula** | Installs the shim during `install` (not `post_install`) only if no `gh` binary is found on the system |
 | **Agent plugin** | `bin/gh` wrapper delegates to the co-located `ghx` wrapper; plugin install script installs the shim only if no real `gh` binary is found on the system |
 
-**Shim detection** uses three strategies to prevent infinite recursion:
-1. **Symlink resolution** — `filepath.EvalSymlinks` to see if `gh` resolves to the same file as `ghx`
+**Shim detection** uses four strategies to prevent infinite recursion:
+1. **Symlink resolution** — `filepath.EvalSymlinks` to see if `gh` resolves to the running `ghx` or `ghxd`
 2. **Inode comparison** — `os.SameFile` to catch hardlinks
-3. **Header marker** — read first 512 bytes and check for `# ghx-shim` (only for text files; binary magic bytes are checked to skip compiled executables)
+3. **Build info** — `debug/buildinfo` to catch any other `ghx` or `ghxd` binary (the two are separate files, and a second install or a copy has its own path)
+4. **Header marker** — read first 512 bytes and check for `# ghx-shim` (only for text files; binary magic bytes are checked to skip compiled executables)
 
 ### Auto-Download
 

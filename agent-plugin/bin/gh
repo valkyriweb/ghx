@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# gh wrapper — routes all gh commands through ghx for caching.
+# ghx-shim: routes all gh commands through ghx for caching. ghx looks for this
+# marker; without it, ghx takes this wrapper for the real gh and calls itself.
 # Falls back to the real gh if ghx is unavailable.
 set -euo pipefail
 

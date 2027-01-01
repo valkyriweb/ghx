@@ -2,6 +2,7 @@ package ghcli
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"testing"
 )
@@ -58,6 +59,34 @@ func TestIsShim_Symlink(t *testing.T) {
 
 	if !IsShim(ghLink, ghxBin) {
 		t.Error("expected symlink to ghx to be detected as shim")
+	}
+}
+
+func TestIsShim_GHXBinary(t *testing.T) {
+	ghPath := filepath.Join(t.TempDir(), "gh")
+	writeGHXBinary(t, ghPath)
+
+	if !IsShim(ghPath, "") {
+		t.Error("expected a ghx binary named gh to be detected as shim")
+	}
+}
+
+// The real gh is a Go binary too, so build info alone must not make a shim.
+func TestIsShim_OtherGoBinary(t *testing.T) {
+	goTool, err := exec.LookPath("go")
+	if err != nil {
+		t.Skip("go tool not in PATH")
+	}
+
+	if IsShim(goTool, "") {
+		t.Error("expected a Go binary of another module to NOT be detected as shim")
+	}
+}
+
+func TestIsShim_PluginWrapper(t *testing.T) {
+	wrapper := filepath.Join("..", "..", "..", "agent-plugin", "bin", "gh")
+	if !IsShim(wrapper, "") {
+		t.Error("expected the agent plugin's gh wrapper to be detected as shim")
 	}
 }
 
@@ -118,6 +147,23 @@ func TestIsTextHeader(t *testing.T) {
 				t.Errorf("isTextHeader(%q) = %v, want %v", tt.name, got, tt.isText)
 			}
 		})
+	}
+}
+
+// writeGHXBinary writes a ghx binary to path: a copy of the running test binary,
+// which is built from the same module as ghx and ghxd.
+func writeGHXBinary(t *testing.T, path string) {
+	t.Helper()
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(exe)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, data, 0755); err != nil {
+		t.Fatal(err)
 	}
 }
 
